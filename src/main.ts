@@ -448,7 +448,16 @@ class Airconwithme extends utils.Adapter {
             for (const dpv of response.data.dpval) {
                 const meta = this.awnDpMetadata.find(m => m.uid === dpv.uid);
                 if (meta) {
-                    const value = meta.type === 2 ? dpv.value / 10 : dpv.value;
+                   // SNA (Set Not Applicable): in fan-only and dry mode, Mitsubishi sends
+                // 0x8000 (32768) for temperature datapoints — no user setpoint exists.
+                // Scaled by 0.1 this becomes 3276.8, exceeding the state's max of 30.
+                // Persists until a mode with a setpoint (cool/heat/auto) is selected.
+                if (meta.type === 2 && dpv.value >= 0x7FFF) {
+                    this.log.debug(`${meta.name}: SNA value (${dpv.value}) skipped — no setpoint in current mode (fan/dry)`);
+                    continue;
+                }
+                const value = meta.type === 2 ? dpv.value / 10 : dpv.value;
+
                     await this.setStateAsync(meta.name, { val: value, ack: true });
                 }
             }
